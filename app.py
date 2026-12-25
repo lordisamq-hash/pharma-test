@@ -3,12 +3,14 @@ import re
 import json
 import os
 import random
+import time
 
 st.set_page_config(page_title="Тест", page_icon="📝", layout="centered")
 
 QUESTIONS_FILE = "Тестовые вопросы для самопроверки 126 вопросов.txt"
 ANSWERS_FILE = "answers.json"
 NUM_QUESTIONS = 50
+TEST_DURATION_MINUTES = 60
 LETTERS = "ABCDEFGHIJ"
 CYR_TO_LAT = str.maketrans("АВСЕ", "ABCE")
 
@@ -59,8 +61,16 @@ def ensure_answers_file():
         with open(ANSWERS_FILE, "w", encoding="utf-8") as f:
             json.dump(template, f, ensure_ascii=False, indent=2)
         return None
-    with open(ANSWERS_FILE, "r", encoding="utf-8") as f:
-        return json.load(f)
+    try:
+        with open(ANSWERS_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except json.JSONDecodeError as e:
+        st.error(
+            f"Ошибка в файле `{ANSWERS_FILE}`: {e}\n\n"
+            "Проверьте, что все ключи в двойных кавычках, между парами стоят запятые, "
+            "а в конце последней пары запятой нет."
+        )
+        st.stop()
 
 
 def normalize_letter(v: str) -> str:
@@ -103,6 +113,38 @@ if not valid_questions:
     st.stop()
 
 
+# ---------- Таймер ----------
+def get_remaining():
+    if "start_time" not in st.session_state:
+        return None
+    elapsed = time.time() - st.session_state.start_time
+    return max(0, TEST_DURATION_MINUTES * 60 - elapsed)
+
+
+def format_time(seconds):
+    m, s = divmod(int(seconds), 60)
+    return f"{m:02d}:{s:02d}"
+
+
+@st.fragment(run_every=1)
+def timer_fragment():
+    if st.session_state.get("finished"):
+        return
+    remaining = get_remaining()
+    if remaining is None:
+        return
+    if remaining <= 0:
+        st.session_state.finished = True
+        st.session_state.time_expired = True
+        st.rerun(scope="app")
+    if remaining <= 300:
+        st.error(f"⏱ Осталось времени: **{format_time(remaining)}**")
+    elif remaining <= 600:
+        st.warning(f"⏱ Осталось времени: **{format_time(remaining)}**")
+    else:
+        st.info(f"⏱ Осталось времени: **{format_time(remaining)}**")
+
+
 # ---------- Управление состоянием ----------
 def start_test():
     n = min(NUM_QUESTIONS, len(valid_questions))
@@ -126,6 +168,8 @@ def start_test():
     st.session_state.current = 0
     st.session_state.finished = False
     st.session_state.started = True
+    st.session_state.start_time = time.time()
+    st.session_state.time_expired = False
 
 
 def reset():
@@ -141,10 +185,20 @@ def save_choice(idx):
 if not st.session_state.get("started"):
     st.write(f"Всего вопросов в базе: **{len(valid_questions)}**")
     st.write(f"Будет выдано случайно: **{min(NUM_QUESTIONS, len(valid_questions))}** (без повторов)")
+    st.write(f"Время на прохождение: **{TEST_DURATION_MINUTES} минут**")
     if st.button("Начать тест", type="primary", use_container_width=True):
         start_test()
         st.rerun()
     st.stop()
+
+
+# ---------- Страховочная проверка истечения времени ----------
+if not st.session_state.get("finished"):
+    remaining = get_remaining()
+    if remaining is not None and remaining <= 0:
+        st.session_state.finished = True
+        st.session_state.time_expired = True
+        st.rerun()
 
 
 qs = st.session_state.test_questions
@@ -154,6 +208,9 @@ total = len(qs)
 # ---------- Экран результатов ----------
 if st.session_state.finished:
     st.header("Результаты")
+
+    if st.session_state.get("time_expired"):
+        st.warning("⏰ Время вышло! Тест завершён автоматически.")
 
     correct = 0
     wrong = []
@@ -202,6 +259,8 @@ if st.session_state.finished:
 
 
 # ---------- Экран вопроса ----------
+timer_fragment()
+
 i = st.session_state.current
 q = qs[i]
 opts = q["options"]
