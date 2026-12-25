@@ -10,7 +10,7 @@ st.set_page_config(page_title="Тест", page_icon="📝", layout="centered")
 QUESTIONS_FILE = "Тестовые вопросы для самопроверки 126 вопросов.txt"
 ANSWERS_FILE = "answers.json"
 NUM_QUESTIONS = 50
-TEST_DURATION_MINUTES = 1
+TEST_DURATION_MINUTES = 60
 LETTERS = "ABCDEFGHIJ"
 CYR_TO_LAT = str.maketrans("АВСЕ", "ABCE")
 
